@@ -3,7 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Mail } from "lucide-react";
+import { Loader2, Mail, MailCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import logoPinpost from "@/assets/logo-pinpost.png";
@@ -22,7 +22,7 @@ function LoginPage() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   // Email auth state
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "confirm">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [emailLoading, setEmailLoading] = useState(false);
@@ -86,15 +86,19 @@ function LoginPage() {
       const { supabase } = await import("@/integrations/supabase/client");
 
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: { emailRedirectTo: window.location.origin },
         });
         if (error) {
           setAuthError(error.message);
+        } else if (data.session) {
+          // Auto-confirm is ON — user is logged in immediately
+          toast.success("Account created! Welcome aboard.");
         } else {
-          toast.success("Check your email for a confirmation link.");
+          // Auto-confirm is OFF — show confirmation pending state
+          setMode("confirm");
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -112,6 +116,66 @@ function LoginPage() {
       setEmailLoading(false);
     }
   };
+
+  const handleResend = async () => {
+    setEmailLoading(true);
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { error } = await supabase.auth.resend({ type: "signup", email });
+      if (error) {
+        toast.error(error.message);
+      } else {
+        toast.success("Confirmation email resent — check your inbox.");
+      }
+    } catch {
+      toast.error("Could not resend. Please try again.");
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  if (mode === "confirm") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="w-full max-w-sm">
+          <div className="flex flex-col items-center gap-2 mb-8">
+            <Link to="/"><img src={logoPinpost} alt="PinPost" className="h-10 w-auto" /></Link>
+          </div>
+          <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-4 text-center">
+            <div className="flex justify-center">
+              <div className="rounded-full bg-primary/10 p-4">
+                <MailCheck className="h-8 w-8 text-primary" />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <h2 className="font-semibold text-base">Check your email</h2>
+              <p className="text-sm text-muted-foreground">
+                We sent a confirmation link to{" "}
+                <span className="font-medium text-foreground">{email}</span>.
+                Click it to activate your account.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={handleResend}
+              disabled={emailLoading}
+            >
+              {emailLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Resend confirmation email
+            </Button>
+            <button
+              type="button"
+              onClick={() => { setMode("login"); setAuthError(null); }}
+              className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+            >
+              Back to sign in
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
